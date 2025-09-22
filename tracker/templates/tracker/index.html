@@ -1,0 +1,213 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WorkTimeApp - Учет рабочего времени</title>
+    <link rel="stylesheet" href="{% static 'tracker/css/style.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <div class="header-left">
+                <h1>WorkTimeApp</h1>
+                <span class="user-greeting">Привет, {{ user.username }}!</span>
+            </div>
+            <div class="header-right">
+                <button id="export-btn" class="icon-btn" title="Экспорт в Excel">📄</button>
+                <button id="settings-btn" class="icon-btn" title="Настройки">⚙️</button>
+                <button id="theme-toggle" class="icon-btn" title="Переключить тему">🌙</button>
+                <form method="post" action="{% url 'logout' %}" class="logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Выйти</button>
+                </form>
+            </div>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab-btn active" data-tab="shift-panel">Смена</button>
+            <button class="tab-btn" data-tab="calendar-panel">Календарь</button>
+            <button class="tab-btn" data-tab="stats-panel">Статистика</button>
+        </nav>
+
+        <main class="content-panels">
+            <!-- Панель "Смена" -->
+            <div id="shift-panel" class="panel active">
+                <div class="time-display">
+                    <div class="date-time">
+                        <span id="current-date">-- -- ----, --</span>
+                        <span id="current-time" class="time-ticker">--:--:--</span>
+                    </div>
+                    <div class="shift-times">
+                        <div class="time-block">
+                            <label>Начало</label>
+                            <span id="start-time">--:--</span>
+                        </div>
+                        <div class="time-block">
+                            <label>Конец</label>
+                            <span id="end-time">--:--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <button id="start-shift-btn" class="btn primary-btn">Начать смену</button>
+                    <button id="pause-shift-btn" class="btn secondary-btn" disabled>Пауза</button>
+                    <button id="end-shift-btn" class="btn danger-btn" disabled>Завершить смену</button>
+                    <button id="edit-shift-btn" class="btn secondary-btn hidden">Редактировать</button>
+                </div>
+
+                <div class="results-grid">
+                    <div class="result-card">
+                        <label>Часы (к оплате)</label>
+                        <span id="worked-hours">0.00</span>
+                    </div>
+                    <div class="result-card">
+                        <label>Часы (переработка)</label>
+                        <span id="overtime-hours">0.00</span>
+                    </div>
+                    <div class="result-card">
+                        <label>Всего заказов</label>
+                        <span id="total-orders">0</span>
+                    </div>
+                    <div class="result-card earnings-card">
+                        <label>Заработок</label>
+                        <span><span id="earnings">0.00</span> ₽</span>
+                    </div>
+                </div>
+
+                <div class="orders-section">
+                    <h2>Заказы</h2>
+                    <div id="orders-container">
+                        <!-- Заказы будут рендериться здесь через JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Панель "Календарь" -->
+            <div id="calendar-panel" class="panel">
+                <div class="calendar-header">
+                    <button id="prev-month">&lt;</button>
+                    <h2 id="month-year">Месяц Год</h2>
+                    <button id="next-month">&gt;</button>
+                </div>
+                <table class="calendar">
+                    <thead>
+                        <tr>
+                            <th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Сб</th><th>Вс</th>
+                        </tr>
+                    </thead>
+                    <tbody id="calendar-body"></tbody>
+                </table>
+                <div class="calendar-legend">
+                    <div><span class="legend-box has-data"></span> - Есть данные</div>
+                    <div><span class="legend-box today"></span> - Сегодня</div>
+                </div>
+            </div>
+
+            <!-- Панель "Статистика" -->
+            <div id="stats-panel" class="panel">
+                <div class="stats-controls">
+                    <select id="stats-period">
+                        <option value="week">Эта неделя</option>
+                        <option value="month">Этот месяц</option>
+                        <option value="custom">Выбрать даты</option>
+                    </select>
+                    <div id="custom-date-range" class="hidden">
+                        <input type="date" id="from-date">
+                        <span>-</span>
+                        <input type="date" id="to-date">
+                        <button id="apply-dates-btn">Применить</button>
+                    </div>
+                </div>
+                <div id="stats-container" class="stats-container">
+                    <!-- Статистика будет рендериться здесь -->
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно Настроек -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2>Настройки</h2>
+            <form id="settings-form">
+                <div class="form-group">
+                    <label for="hourly-rate">Почасовая ставка (₽)</label>
+                    <input type="number" id="hourly-rate" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label for="break-duration">Перерыв (часов, если смена > 4ч)</label>
+                    <input type="number" id="break-duration" step="0.01" required>
+                </div>
+                <h3>Тарифы заказов</h3>
+                <table class="rates-table">
+                    <thead>
+                        <tr>
+                            <th>Название</th>
+                            <th>Ставка (₽)</th>
+                            <th>В общем кол-ве</th>
+                            <th>За заказ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="rates-table-body"></tbody>
+                </table>
+                <button type="button" id="add-rate-btn" class="btn secondary-btn">Добавить тариф</button>
+                <button type="submit" class="btn primary-btn">Сохранить</button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Модальное окно Редактирования смены -->
+    <div id="edit-shift-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2 id="edit-modal-title">Редактировать смену</h2>
+            <form id="edit-shift-form">
+                <input type="hidden" id="edit-shift-date">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="edit-start-time">Начало</label>
+                        <input type="time" id="edit-start-time">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-end-time">Конец</label>
+                        <input type="time" id="edit-end-time">
+                    </div>
+                </div>
+                <h3>Паузы</h3>
+                <div id="edit-pauses-container"></div>
+                <button type="button" id="add-pause-btn" class="btn secondary-btn">Добавить паузу</button>
+
+                <h3>Заказы</h3>
+                <div id="edit-orders-container"></div>
+                
+                <div class="modal-actions">
+                    <button type="button" id="delete-shift-btn" class="btn danger-btn">Удалить смену</button>
+                    <button type="submit" class="btn primary-btn">Сохранить изменения</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Утилиты -->
+    <div id="loader" class="loader-overlay">
+        <div class="spinner"></div>
+    </div>
+    <div id="toast-container"></div>
+
+    <!-- Передача данных из Django в JS -->
+    {{ initial_settings|json_script:"initial-settings" }}
+    {{ initial_shift|json_script:"initial-shift" }}
+    <script>
+        const CSRF_TOKEN = '{{ csrf_token }}';
+    </script>
+    <script src="{% static 'tracker/js/app.js' %}"></script>
+</body>
+</html>
